@@ -8,6 +8,7 @@
 #import "PrefsController.h"
 #import "MyTableView.h"
 #import "SharedPrefs.h"
+#import "QualityPanel.h"
 #include <mach/mach_host.h>
 #include <mach/host_info.h>
 #import <Quartz/Quartz.h>
@@ -94,7 +95,7 @@ static const char *kIMPreviewPanelContext = "preview";
 }
 
 static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name, NSString *key, NSMutableArray *arr) {
-    NSInteger q = [defs integerForKey:key];
+    NSInteger q = (NSInteger)ceil([defs doubleForKey:key]); // same rounding as the sliders' labels
     if (q > 0 && q < 100) {
         [arr addObject:[NSString stringWithFormat:@"%@ %ld%%", name, q]];
     }
@@ -209,6 +210,10 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
     dispatch_resume(statusBarUpdateQueue);
 
     [filesController addObserver:self forKeyPath:@"isBusy" options:0 context:nil];
+    // Refresh the lossy summary as soon as quality settings change (e.g. from the side panel)
+    for (NSString *key in @[@"LossyEnabled", @"JpegOptimMaxQuality", @"PngMinQuality", @"GifQuality"]) {
+        [defs addObserver:self forKeyPath:key options:0 context:nil];
+    }
     [filesController addObserver:self forKeyPath:@"arrangedObjects.@count" options:0 context:nil];
     [filesController addObserver:self forKeyPath:@"arrangedObjects.@sum.byteSizeOptimized" options:0 context:nil];
     [filesController addObserver:self forKeyPath:@"selectionIndexes" options:0 context:(void *)kIMPreviewPanelContext];
@@ -241,6 +246,8 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
     // this creates and sets the text for textview
     [self performSelectorInBackground:@selector(loadCreditsHTML:) withObject:nil];
     [credits addObserver:self forKeyPath:@"effectiveAppearance" options:0 context:nil];
+
+    [QualityPanel installInWindow:tableView.window prefsTarget:self];
 }
 
 - (void)loadCreditsHTML:(id)_unused {
